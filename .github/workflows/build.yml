@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  TARGET_BYTES: 70000000   # target ukuran APK = 70 MB (ubah angka ini kalau mau ukuran lain)
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak zip
+        run: unzip -q "$(ls ZyroTools-*.zip | sort -V | tail -1)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.4'
+
+      - name: Build APK (tahap 1, ukur ukuran asli)
+        working-directory: ZyroToolsApp
+        run: gradle assembleDebug --stacktrace
+
+      - name: Isi file pengisi supaya APK jadi 70 MB
+        working-directory: ZyroToolsApp
+        run: |
+          SIZE=$(stat -c%s app/build/outputs/apk/user/debug/app-user-debug.apk)
+          PAD=$((TARGET_BYTES - SIZE))
+          echo "Ukuran asli: $SIZE byte, pengisi: $PAD byte"
+          if [ "$PAD" -gt 0 ]; then
+            head -c "$PAD" /dev/urandom > app/src/main/assets/padding.bin
+          fi
+
+      - name: Build APK (tahap 2, ukuran akhir)
+        working-directory: ZyroToolsApp
+        run: |
+          gradle assembleDebug --stacktrace
+          cp app/build/outputs/apk/user/debug/app-user-debug.apk ZyroTools-V7.5-alpha-PENGGUNA.apk
+          cp app/build/outputs/apk/dev/debug/app-dev-debug.apk ZyroTools-V7.5-alpha-DEV.apk
+          ls -l ZyroTools-V7.5-alpha-*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZyroTools-V7.5-alpha
+          path: |
+            ZyroToolsApp/ZyroTools-V7.5-alpha-PENGGUNA.apk
+            ZyroToolsApp/ZyroTools-V7.5-alpha-DEV.apk
